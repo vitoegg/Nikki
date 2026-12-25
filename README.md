@@ -5,7 +5,7 @@
 1. 同步上游代码后应用自定义 Nikki 内容
     > **Custom patches**: `maint/patches/`  
     > **Maintenance scripts**: `maint/scripts/`
-2. `mihomo-meta` 跟踪 [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo) release version
+2. `mihomo-meta` 跟踪 [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo) release version，构建时按白名单裁剪冗余代理协议并为 `amd64` 启用 `GOAMD64=v3`
 3. GeoIP nft 规则定期自动更新
 
 ### 🙏 致谢

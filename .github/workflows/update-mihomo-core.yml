@@ -49,6 +49,18 @@ jobs:
             } >> "${GITHUB_OUTPUT}"
           fi
 
+      - name: Set up Go
+        if: steps.meta.outputs.need_update == 'true'
+        uses: actions/setup-go@v6
+        with:
+          go-version: 'stable'
+          cache: false
+
+      - name: Verify protocol trim and runtime checks
+        if: steps.meta.outputs.need_update == 'true'
+        run: |
+          sh maint/scripts/verify-mihomo-trim.sh
+
       - name: Commit and push changes
         if: steps.meta.outputs.need_update == 'true'
         id: writeback

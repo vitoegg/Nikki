@@ -30,6 +30,10 @@ GO_PKG_INSTALL_BIN_PATH:=/usr/libexec
 include $(INCLUDE_DIR)/package.mk
 include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
 
+ifeq ($(GO_ARCH),amd64)
+  GO_AMD64:=v3
+endif
+
 define Package/mihomo-meta
   SECTION:=net
   CATEGORY:=Network
@@ -55,6 +59,16 @@ endef
 define Build/Prepare
 	$(Build/Prepare/Default)
 	$(RM) -r $(PKG_BUILD_DIR)/rules/logic_test
+endef
+
+define Build/Configure
+	mkdir -p "$(GO_BUILD_CACHE_DIR)"
+	$(GO_BIN_PATH) \
+	GOCACHE="$(GO_BUILD_CACHE_DIR)" \
+	GOENV=off \
+	GOTOOLCHAIN=local \
+	go run "$(CURDIR)/trim.go" "$(PKG_BUILD_DIR)"
+	$(call GoPackage/Build/Configure)
 endef
 
 $(eval $(call GoBinPackage,mihomo-meta))
