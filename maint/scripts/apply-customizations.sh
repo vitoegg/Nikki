@@ -8,7 +8,7 @@ PATCH_DIR="$REPO_ROOT/maint/patches"
 REMOVE_MANIFEST="$REPO_ROOT/maint/manifests/remove-paths.txt"
 RESTORE_MANIFEST="$REPO_ROOT/maint/manifests/restore-paths.txt"
 TMPDIR_ROOT="${TMPDIR:-/tmp}"
-RESTORE_SKIP_PATHS="${RESTORE_SKIP_PATHS:-}"
+SYNC_MIHOMO_META="${SYNC_MIHOMO_META:-false}"
 
 usage() {
 	echo "Usage: sh maint/scripts/apply-customizations.sh [--check] <target-dir>" >&2
@@ -61,22 +61,9 @@ restore_custom_paths() {
 				;;
 		esac
 
-		if restore_path_is_skipped "$path"; then
-			printf '[%s] restore skipped %s\n' "$MODE_LABEL" "$path"
-			continue
-		fi
-
 		rm -rf "$TARGET_DIR/$path"
 		tar -C "$REPO_ROOT" -cf - "$path" | tar -C "$TARGET_DIR" -xf -
 	done < "$RESTORE_MANIFEST"
-}
-
-restore_path_is_skipped() {
-	path_to_check="$1"
-	for skipped_path in $RESTORE_SKIP_PATHS; do
-		[ "$path_to_check" = "$skipped_path" ] && return 0
-	done
-	return 1
 }
 
 apply_patch_stack() {
@@ -112,16 +99,21 @@ drop_kmod_dummy_dep() {
 	fi
 }
 
-set_mihomo_build_tags() {
+sync_mihomo_version() {
+	upstream_makefile="$1"
 	makefile="$TARGET_DIR/mihomo-meta/Makefile"
-	tags='GO_PKG_TAGS:=no_zerotier,no_easytier'
-	require_file "$makefile"
-	sed "s/^GO_PKG_TAGS:=.*/$tags/" "$makefile" > "$makefile.tmp"
-	mv "$makefile.tmp" "$makefile"
-	grep -qx "$tags" "$makefile" || {
-		echo "Failed to set GO_PKG_TAGS in mihomo-meta/Makefile" >&2
-		exit 1
-	}
+	for key in PKG_VERSION PKG_SOURCE_VERSION PKG_MIRROR_HASH PKG_BUILD_VERSION; do
+		line=$(grep "^$key:=" "$upstream_makefile") || {
+			echo "Missing $key in upstream mihomo-meta/Makefile" >&2
+			exit 1
+		}
+		sed "s|^$key:=.*|$line|" "$makefile" > "$makefile.tmp"
+		mv "$makefile.tmp" "$makefile"
+		grep -Fqx "$line" "$makefile" || {
+			echo "Failed to set $key in mihomo-meta/Makefile" >&2
+			exit 1
+		}
+	done
 }
 
 line_of() {
@@ -189,6 +181,7 @@ validate_mixin_autofill() {
 
 MODE="apply"
 CHECK_WORKDIR=""
+UPSTREAM_MIHOMO_MAKEFILE=""
 TARGET_DIR=""
 TEMP_GIT_REPO_CREATED=0
 if [ "${1:-}" = "--check" ]; then
@@ -219,6 +212,9 @@ cleanup() {
 	if [ -n "$CHECK_WORKDIR" ]; then
 		rm -rf "$CHECK_WORKDIR"
 	fi
+	if [ -n "$UPSTREAM_MIHOMO_MAKEFILE" ]; then
+		rm -f "$UPSTREAM_MIHOMO_MAKEFILE"
+	fi
 }
 
 trap cleanup EXIT INT TERM
@@ -245,11 +241,19 @@ apply_patch_stack
 drop_kmod_dummy_dep
 echo "[$MODE_LABEL] drop kmod-dummy dependency"
 
+if [ "$SYNC_MIHOMO_META" = "true" ]; then
+	require_file "$TARGET_DIR/mihomo-meta/Makefile"
+	UPSTREAM_MIHOMO_MAKEFILE=$(mktemp "$TMPDIR_ROOT/nikki-mihomo-makefile.XXXXXX")
+	cp "$TARGET_DIR/mihomo-meta/Makefile" "$UPSTREAM_MIHOMO_MAKEFILE"
+fi
+
 restore_custom_paths
 echo "[$MODE_LABEL] restore custom paths"
 
-set_mihomo_build_tags
-echo "[$MODE_LABEL] set mihomo build tags"
+if [ "$SYNC_MIHOMO_META" = "true" ]; then
+	sync_mihomo_version "$UPSTREAM_MIHOMO_MAKEFILE"
+	echo "[$MODE_LABEL] sync mihomo version from upstream"
+fi
 
 validate_quic_reject
 echo "[$MODE_LABEL] validate QUIC reject"

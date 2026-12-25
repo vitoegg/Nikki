@@ -31,13 +31,19 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       SYNC_MIHOMO_META: ${{ inputs.sync_mihomo_meta }}
-      RESTORE_SKIP_PATHS: ${{ inputs.sync_mihomo_meta && 'mihomo-meta' || '' }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+
+      - name: Set up Go
+        if: inputs.sync_mihomo_meta
+        uses: actions/setup-go@v6
+        with:
+          go-version: 'stable'
+          cache: false
 
       - name: Sync upstream and apply customizations
         id: sync
@@ -95,6 +101,10 @@ jobs:
             } >> "${GITHUB_STEP_SUMMARY}"
             echo "CUSTOMIZATION_STATUS=conflict"
             exit 1
+          fi
+
+          if [ "${SYNC_MIHOMO_META:-false}" = "true" ]; then
+            sh "$upstream_dir/maint/scripts/verify-mihomo-trim.sh"
           fi
 
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
